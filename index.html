@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>خريطة مرافق مجمع المصالح الحكومية بمحافظة الوادي الجديد</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <style>
+    body { margin: 0; direction: rtl; font-family: "Cairo", sans-serif; background: #f7f7f7; }
+    #map { height: calc(100vh - 60px); width: 100%; margin-top: 60px; transition: opacity 0.4s ease-in-out; }
+
+    header {
+      position: fixed; top: 0; width: 100%;
+      display: flex; justify-content: center; align-items: center;
+      background: linear-gradient(90deg, #0b3d0b, #145214);
+      color: white; padding: 8px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.25);
+      z-index: 2000;
+    }
+    header img { height: 45px; margin-left: 8px; }
+    h1 { font-size: 20px; margin: 0; text-align:center; font-weight: bold; }
+
+    #sidebar {
+      position: fixed; top: 60px; right: 0;
+      width: 270px; height: calc(100% - 60px);
+      background: #fff; border-left: 2px solid #32CD32;
+      box-shadow: -2px 0 6px rgba(0,0,0,0.2);
+      overflow-y: auto; transition: transform 0.3s ease;
+      z-index: 1500; padding-top: 45px;
+    }
+    #sidebar.hidden { transform: translateX(100%); }
+    #sidebar.dark { background: #1c1c1c; color: #f0f0f0; }
+
+    #toggleSidebar {
+      position: fixed; top: 70px; right: 10px;
+      z-index: 1600; background: #32CD32;
+      color: #fff; border: none; border-radius: 6px;
+      padding: 8px 10px; cursor: pointer; font-weight: bold;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    }
+    #toggleSidebar:hover { background:#228B22; }
+
+    .sidebar-section { padding: 10px; border-bottom: 1px solid #ccc; }
+    .sidebar-section h3 { margin-top: 0; color: #228B22; font-size: 15px; }
+
+    .sidebar-section button {
+      width: 100%; margin: 4px 0; padding: 8px;
+      border: none; border-radius: 6px; color: #fff; font-weight: bold; cursor: pointer;
+    }
+    .show { background:#228B22; }
+    .hide { background:#b22222; }
+    .reset { background:#32CD32; }
+
+    .layer-item { margin: 5px 0; padding: 5px; border-radius: 6px; background: #f5f5f5; cursor: pointer; }
+    .layer-item:hover { background: #e0ffe0; }
+
+    #searchBox {
+      display: flex; margin-top: 10px; border-radius: 12px; overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    #searchInput {
+      flex: 1; padding: 8px; border: 1px solid #ccc; border-right: none;
+      font-size: 14px; outline: none;
+    }
+    #searchButton {
+      padding: 8px 14px; background: #228B22; color: #fff; border: none;
+      font-weight: bold; cursor: pointer; font-size: 14px;
+    }
+    #searchButton:hover { background: #1b6e1b; }
+    #searchResult { font-size: 13px; color: #444; margin-top: 6px; }
+
+    #loader {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(50,205,50,0.85);
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      z-index: 9999; backdrop-filter: blur(4px);
+    }
+    .loader-logo { width: 100px; height: 100px; margin-bottom: 15px; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%{transform:scale(1);}50%{transform:scale(1.1);}100%{transform:scale(1);} }
+    .spinner { border: 6px solid rgba(255,255,255,0.4); border-top: 6px solid white; border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; }
+    @keyframes spin { 0%{transform:rotate(0deg);}100%{transform:rotate(360deg);} }
+
+    #errorBox {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: rgba(255,69,0,0.95); color: #fff;
+      padding: 10px 20px; border-radius: 8px; font-weight: bold; font-size: 15px;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.3); display: none; z-index: 5000;
+    }
+
+    footer {
+      position: fixed; bottom: 0; width: 100%; background: #145214; color: #fff;
+      text-align: center; padding: 6px; font-size: 13px; font-weight: bold;
+    }
+
+    @media (max-width: 768px) {
+      header h1 { font-size: 15px; }
+      #sidebar { width: 90%; }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="loader">
+    <img src="logo.png" alt="شعار الجهاز" class="loader-logo">
+    <div class="spinner"></div>
+    <p style="color:white;font-weight:bold;">جارٍ تحميل الخريطة والطبقات...</p>
+  </div>
+
+  <header id="header">
+    <img src="logo.png" alt="شعار GIS">
+    <h1>خريطة مرافق مجمع المصالح الحكومية بمحافظة الوادي الجديد</h1>
+  </header>
+
+  <button id="toggleSidebar">☰ القوائم</button>
+
+  <div id="sidebar" class="hidden">
+    <div class="sidebar-section">
+      <h3>اختيار نوع الخريطة</h3>
+      <label><input type="radio" name="basemap" value="osm" checked> 🗺️ خريطة الطرق</label><br>
+      <label><input type="radio" name="basemap" value="satellite"> 🛰️ خريطة الأقمار الصناعية</label><br>
+      <label><input type="radio" name="basemap" value="dark"> 🌑 الخريطة السوداء</label>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>التحكم في المرافق</h3>
+      <button class="show" id="showAll">عرض جميع المرافق</button>
+      <button class="hide" id="hideAll">إخفاء جميع المرافق</button>
+      <button class="reset" id="resetMap">إعادة ضبط العرض</button>
+
+      <div id="searchBox">
+        <input type="text" id="searchInput" placeholder="ابحث عن مرفق بالاسم...">
+        <button id="searchButton">بحث</button>
+      </div>
+      <div id="searchResult"></div>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>قائمة المرافق</h3>
+      <div id="layerList"></div>
+    </div>
+  </div>
+
+  <div id="map"></div>
+  <footer>إعداد جهاز معلومات شبكات المرافق - محافظة الوادي الجديد</footer>
+  <div id="errorBox">⚠️ لم يتم تحميل بعض الطبقات</div>
+
+  <script>
+    const baseMaps = {
+      osm: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }),
+      satellite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 }),
+      dark: L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { maxZoom: 19 })
+    };
+    const map = L.map("map", { center: [25.687, 30.841], zoom: 16, layers: [baseMaps.osm] });
+
+    // تبديل نوع الخريطة
+    document.querySelectorAll('input[name="basemap"]').forEach(radio => {
+      radio.addEventListener("change", e => {
+        map.eachLayer(l => { if (l instanceof L.TileLayer) map.removeLayer(l); });
+        map.addLayer(baseMaps[e.target.value]);
+        document.getElementById("sidebar").classList.toggle("dark", e.target.value === "dark");
+        document.getElementById("header").classList.toggle("dark", e.target.value === "dark");
+      });
+    });
+
+    // الرموز والألوان
+    const icons = {
+      internet: L.icon({iconUrl:"networking.png",iconSize:[26,26]}),
+      water: L.icon({iconUrl:"valve.png",iconSize:[26,26]}),
+      sewer: L.icon({iconUrl:"sewer.png",iconSize:[26,26]}),
+      electric: L.icon({iconUrl:"electrictrans.png",iconSize:[26,26]}),
+      station: L.icon({iconUrl:"محطة_الرفع-removebg-preview.png",iconSize:[28,28]}),
+      rober: L.icon({iconUrl:"rober.png",iconSize:[28,28]})
+    };
+    const colors = {internet:"#00cc66", water:"#007bff", sewer:"#800080", electric:"#ff0000"};
+
+    const layersInfo = {
+      "خطوط الكهرباء ⚡": {file:"layers/electric_lines.geojson", color:colors.electric},
+      "محول كهرباء ⚡": {file:"layers/electric_points.geojson", icon:icons.electric},
+      "خطوط الإنترنت 🌐": {file:"layers/landline_lines.geojson", color:colors.internet},
+      "صناديق الإنترنت 🌐": {file:"layers/landline_points.geojson", icon:icons.internet},
+      "خطوط المياه 🚰": {file:"layers/water_lines.geojson", color:colors.water},
+      "محابس المياه 🚰": {file:"layers/water_points.geojson", icon:icons.water},
+      "خطوط الصرف الصحي 💧": {file:"layers/Sewer_line.geojson", color:colors.sewer},
+      "غرف التفتيش 💧": {file:"layers/Sewer_points1.geojson", icon:icons.sewer},
+      "غرف غسيل الصرف 💧": {file:"layers/Sewer_points2.geojson", icon:icons.sewer},
+      "محطة الرفع 💧": {file:"layers/Sewer_station.geojson", icon:icons.station},
+      "المباني 🏢": {file:"layers/buildings.geojson"},
+      "روبير 📍": {file:"layers/rober.geojson", icon:icons.rober}
+    };
+
+    let allLayers = {}, bounds = [];
+    for (const [name, info] of Object.entries(layersInfo)) {
+      fetch(info.file).then(r=>r.json()).then(data=>{
+        const layer = L.geoJSON(data,{
+          style: f=>{
+            if(name==="المباني 🏢") return {color:"#8B4513",weight:1,fillColor:"#DEB887",fillOpacity:0.4};
+            return {color:info.color||"#3388ff",weight:2};
+          },
+          pointToLayer:(f,latlng)=> info.icon?L.marker(latlng,{icon:info.icon}):null,
+          onEachFeature:(f,l)=>{
+            let t=""; for(const k in f.properties) t+=`<b>${k}:</b> ${f.properties[k]}<br>`;
+            l.bindPopup(t);
+          }
+        });
+        allLayers[name]=layer; bounds.push(layer.getBounds());
+        addLayerButton(name);
+        if(name==="المباني 🏢"||name==="روبير 📍") map.addLayer(layer);
+        if(bounds.length===Object.keys(layersInfo).length){
+          let all=L.latLngBounds([]); bounds.forEach(b=>all.extend(b)); map.fitBounds(all);
+          document.getElementById("loader").style.display="none";
+        }
+      });
+    }
+
+    function addLayerButton(name){
+      const div=document.createElement("div");
+      div.className="layer-item"; div.innerText=name;
+      div.onclick=()=>{ if(map.hasLayer(allLayers[name])){map.removeLayer(allLayers[name]);div.style.background="#f5f5f5";}
+        else{map.addLayer(allLayers[name]);div.style.background="#e0ffe0";map.fitBounds(allLayers[name].getBounds());}};
+      document.getElementById("layerList").appendChild(div);
+    }
+
+    document.getElementById("showAll").onclick=()=>{
+      let all=L.latLngBounds([]);
+      for(const [n,l] of Object.entries(allLayers)){map.addLayer(l);all.extend(l.getBounds());}
+      map.fitBounds(all);
+    };
+    document.getElementById("hideAll").onclick=()=>{for(const [n,l] of Object.entries(allLayers))map.removeLayer(l);};
+    document.getElementById("resetMap").onclick=()=>map.setView([25.687,30.841],16);
+
+    document.getElementById("searchButton").onclick=()=>{
+      const q=document.getElementById("searchInput").value.trim();
+      if(!q)return;
+      for(const [n,l] of Object.entries(allLayers)){
+        l.eachLayer(f=>{
+          for(const k in f.feature.properties){
+            if(String(f.feature.properties[k]).includes(q)){
+              map.addLayer(l);map.fitBounds(f.getBounds?f.getBounds():L.latLngBounds([f.getLatLng()]));f.openPopup();
+              document.getElementById("searchResult").innerText="✅ تم العثور في: "+n;return;
+            }
+          }
+        });
+      }
+    };
+    document.getElementById("toggleSidebar").onclick=()=>document.getElementById("sidebar").classList.toggle("hidden");
+  </script>
+</body>
+</html>
